@@ -1,6 +1,9 @@
 package betterdep
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+)
 
 type Dependency[T any] struct {
 	Identifier string
@@ -30,16 +33,17 @@ func (dp *DependencyManager) Dispose() {
 	dp.Cache = sync.Map{}
 }
 
-func (dp *DependencyManager) PreRegister(dep Dependency[any]) {
+func (dp *DependencyManager) PreRegister(dep Dependency[any]) error {
 	if _, exists := dp.Cache.Load(dep.Identifier); !exists {
 		instance, dispose, err := dep.Resolver(dp)
 		if err != nil {
-			panic(err)
+			return err
 		}
 
 		dp.Cache.Store(dep.Identifier, instance)
 		dp.DisposeFuncs = append(dp.DisposeFuncs, dispose)
 	}
+	return nil
 }
 
 func (dp *DependencyManager) Register(dep Dependency[any], instance any, dispose func()) {
@@ -81,7 +85,12 @@ func Provide[T any](dp *DependencyManager, dep *Dependency[T]) (T, error) {
 		return zero, err
 	}
 
-	return instance.(T), nil
+	if v, ok := instance.(T); ok {
+		return v, nil
+	}
+
+	var zero T
+	return zero, fmt.Errorf("betterdep: dependency %q type mismatch: got %T, want %T", dep.Identifier, instance, zero)
 }
 
 func PreRegister[T any](dp *DependencyManager, dep Dependency[T]) error {
